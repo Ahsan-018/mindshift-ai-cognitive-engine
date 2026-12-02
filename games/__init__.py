@@ -1,0 +1,1 @@
+"""Cognitive mini-game modules package (Phase 2+)."""

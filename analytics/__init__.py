@@ -1,0 +1,1 @@
+"""Offline Matplotlib chart generator package (Phase 5+)."""

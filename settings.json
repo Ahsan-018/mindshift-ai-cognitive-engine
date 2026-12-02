@@ -1,0 +1,13 @@
+{
+  "sound": true,
+  "music": true,
+  "volume": 0.75,
+  "high_contrast": false,
+  "text_size": "medium",
+  "animations": true,
+  "adaptive_suggestions": true,
+  "last_player_id": 1,
+  "tutorial_seen_memory_matrix": true,
+  "tutorial_seen_logic_lab": true,
+  "tutorial_seen_focus_rush": true
+}
