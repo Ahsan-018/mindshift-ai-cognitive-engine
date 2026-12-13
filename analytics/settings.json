@@ -1,12 +1,12 @@
 {
   "sound": true,
   "music": true,
-  "volume": 0.39,
+  "volume": 1.0,
   "high_contrast": false,
   "text_size": "small",
   "animations": true,
   "adaptive_suggestions": true,
-  "last_player_id": 2,
+  "last_player_id": 3,
   "tutorial_seen_memory_matrix": true,
   "tutorial_seen_logic_lab": true,
   "tutorial_seen_focus_rush": true

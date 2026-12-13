@@ -1,5 +1,6 @@
 """Cached font, logo, background, and rounded surface generator."""
 
+import math
 from typing import Dict, Tuple
 import pygame
 
@@ -11,6 +12,27 @@ from core.constants import (
     WINDOW_WIDTH,
 )
 from core.settings import SettingsManager
+
+
+def _shade(color: Tuple[int, int, int], factor: float) -> Tuple[int, int, int]:
+    """Adjusts RGB channel values smoothly while clamping to [0, 255]."""
+    return (
+        max(0, min(255, int(round(color[0] * factor)))),
+        max(0, min(255, int(round(color[1] * factor)))),
+        max(0, min(255, int(round(color[2] * factor)))),
+    )
+
+
+def _blend(
+    c1: Tuple[int, int, int], c2: Tuple[int, int, int], t: float
+) -> Tuple[int, int, int]:
+    """Linearly blends two RGB colors by ratio t in [0.0, 1.0]."""
+    t = max(0.0, min(1.0, t))
+    return (
+        int(round(c1[0] + (c2[0] - c1[0]) * t)),
+        int(round(c1[1] + (c2[1] - c1[1]) * t)),
+        int(round(c1[2] + (c2[2] - c1[2]) * t)),
+    )
 
 
 class AssetManager:
@@ -80,7 +102,6 @@ class AssetManager:
         surf.fill(theme["bg"])
 
         if not high_contrast:
-            # Subtle geometric grid + top radial glow accent
             grid_color = (18, 28, 52)
             step = 48
             for x in range(0, WINDOW_WIDTH, step):
@@ -88,7 +109,6 @@ class AssetManager:
             for y in range(0, WINDOW_HEIGHT, step):
                 pygame.draw.line(surf, grid_color, (0, y), (WINDOW_WIDTH, y), 1)
 
-            # Soft header accent bar
             accent_bar = pygame.Surface((WINDOW_WIDTH, 3)).convert()
             accent_bar.fill(theme["blue"])
             surf.blit(accent_bar, (0, 0))
@@ -128,58 +148,115 @@ class AssetManager:
         return surf
 
     def get_logo(self, size: int = 84) -> pygame.Surface:
-        """Pre-render the MindShift 2.0 geometric neural-shift emblem."""
+        """Pre-render a professional 3D isometric neural-cube & orbital emblem."""
+        size = max(16, int(size))
         hc = bool(self.settings.get("high_contrast"))
-        key = ("logo", size, hc)
+        key = ("logo_3d_pro", size, hc)
         if key in self._surfaces:
             return self._surfaces[key]
 
         theme = self.settings.theme
-        surf = pygame.Surface((size, size), pygame.SRCALPHA).convert_alpha()
-        center = size // 2
-        outer_r = size // 2 - 4
+        scale = 3
+        hi_sz = size * scale
+        hi = pygame.Surface((hi_sz, hi_sz), pygame.SRCALPHA)
 
-        # Outer hexagonal badge
-        import math
+        cx = hi_sz * 0.5
+        cy = hi_sz * 0.5
+        r_outer = hi_sz * 0.44
 
-        pts_outer = []
-        pts_inner = []
-        for i in range(6):
-            angle = math.radians(60 * i - 30)
-            pts_outer.append(
-                (
-                    center + int(outer_r * math.cos(angle)),
-                    center + int(outer_r * math.sin(angle)),
-                )
-            )
-            pts_inner.append(
-                (
-                    center + int((outer_r * 0.62) * math.cos(angle)),
-                    center + int((outer_r * 0.62) * math.sin(angle)),
-                )
-            )
+        cyan = theme["cyan"]
+        purple = theme["purple"]
+        blue = theme["blue"]
+        bright_cyan = _blend(cyan, (255, 255, 255), 0.35)
+        bright_purple = _blend(purple, (255, 255, 255), 0.30)
 
-        pygame.draw.polygon(surf, theme["card"], pts_outer)
-        pygame.draw.polygon(surf, theme["cyan"], pts_outer, width=3)
-        pygame.draw.polygon(surf, theme["blue"], pts_inner, width=2)
+        # 1. Soft radial ambient aura behind emblem
+        for ring in range(5, 0, -1):
+            frac = ring / 5.0
+            rad = int(r_outer * (0.65 + 0.35 * frac))
+            alpha = int(18 * (1.0 - frac * 0.65))
+            aura_col = _blend(blue, cyan, 1.0 - frac)
+            pygame.draw.circle(hi, (*aura_col, alpha), (int(cx), int(cy)), rad)
 
-        # Shift chevron arrows inside
-        offset = max(6, size // 8)
-        pygame.draw.line(
-            surf,
-            theme["text"],
-            (center - offset, center - offset // 2),
-            (center + offset // 2, center - offset // 2),
-            3,
-        )
-        pygame.draw.line(
-            surf,
-            theme["cyan"],
-            (center - offset // 2, center + offset // 2),
-            (center + offset, center + offset // 2),
-            3,
-        )
-        pygame.draw.circle(surf, theme["purple"], (center, center), max(4, size // 14))
+        # 2. Tilted 3D orbital ring (back half first for real depth)
+        orbit_w = r_outer * 1.04
+        orbit_h = r_outer * 0.44
+        tilt_rad = math.radians(-26.0)
+        cos_t = math.cos(tilt_rad)
+        sin_t = math.sin(tilt_rad)
 
-        self._surfaces[key] = surf
-        return surf
+        def rot_pt(px: float, py: float) -> Tuple[float, float]:
+            dx = px - cx
+            dy = py - cy
+            return (cx + dx * cos_t - dy * sin_t, cy + dx * sin_t + dy * cos_t)
+
+        back_pts = []
+        front_pts = []
+        steps = 48
+        for i in range(steps + 1):
+            ang = 2.0 * math.pi * (i / steps)
+            lx = cx + orbit_w * math.cos(ang)
+            ly = cy + orbit_h * math.sin(ang)
+            rx, ry = rot_pt(lx, ly)
+            if math.sin(ang) < 0:
+                back_pts.append((rx, ry))
+            else:
+                front_pts.append((rx, ry))
+
+        ring_thick = max(3, int(round(2.4 * scale)))
+        if len(back_pts) > 1:
+            pygame.draw.lines(hi, (*_shade(purple, 0.78), 165), False, back_pts, ring_thick)
+
+        # 3. 3D Isometric Cube (Top, Left, Right faces + subtle drop shadow)
+        cube_r = r_outer * 0.56
+        top_pt = (cx, cy - cube_r * 0.96)
+        upper_r = (cx + cube_r * 0.84, cy - cube_r * 0.44)
+        lower_r = (cx + cube_r * 0.84, cy + cube_r * 0.54)
+        bot_pt = (cx, cy + cube_r * 1.04)
+        lower_l = (cx - cube_r * 0.84, cy + cube_r * 0.54)
+        upper_l = (cx - cube_r * 0.84, cy - cube_r * 0.44)
+        mid_pt = (cx, cy + cube_r * 0.04)
+
+        # Grounded shadow beneath 3D cube
+        sh_pts = [
+            (lower_l[0], lower_l[1] + 4 * scale),
+            (bot_pt[0], bot_pt[1] + 5 * scale),
+            (lower_r[0], lower_r[1] + 4 * scale),
+            (cx, cy + cube_r * 0.55 + 4 * scale),
+        ]
+        pygame.draw.polygon(hi, (0, 0, 0, 125), sh_pts)
+
+        # Left face (cool sapphire-cyan depth)
+        left_face = [upper_l, mid_pt, bot_pt, lower_l]
+        pygame.draw.polygon(hi, (*_blend(_shade(blue, 0.72), cyan, 0.35), 255), left_face)
+
+        # Right face (deeper violet-indigo shade for 3D contrast)
+        right_face = [mid_pt, upper_r, lower_r, bot_pt]
+        pygame.draw.polygon(hi, (*_blend(_shade(theme["card"], 0.65), purple, 0.42), 255), right_face)
+
+        # Top face (brightest lit crown)
+        top_face = [top_pt, upper_r, mid_pt, upper_l]
+        pygame.draw.polygon(hi, (*_blend(_shade(theme["card"], 1.45), bright_cyan, 0.38), 255), top_face)
+
+        # Crisp 3D facet edges & inner neural node
+        edge_w = max(2, int(round(1.8 * scale)))
+        pygame.draw.polygon(hi, (*bright_cyan, 225), top_face, width=edge_w)
+        pygame.draw.line(hi, (*bright_cyan, 190), mid_pt, bot_pt, edge_w)
+        pygame.draw.line(hi, (*bright_purple, 175), mid_pt, upper_r, edge_w)
+        pygame.draw.line(hi, (*bright_cyan, 190), mid_pt, upper_l, edge_w)
+
+        # Luminous core node at isometric center
+        pygame.draw.circle(hi, (*bright_cyan, 85), (int(mid_pt[0]), int(mid_pt[1])), int(cube_r * 0.32))
+        pygame.draw.circle(hi, (*_blend(cyan, (255, 255, 255), 0.55), 255), (int(mid_pt[0]), int(mid_pt[1])), int(cube_r * 0.16))
+
+        # 4. Front half of orbital ring + glowing node bead
+        if len(front_pts) > 1:
+            pygame.draw.lines(hi, (*bright_cyan, 235), False, front_pts, ring_thick)
+
+        bead_x, bead_y = rot_pt(cx + orbit_w * 0.78, cy + orbit_h * 0.62)
+        pygame.draw.circle(hi, (*bright_cyan, 90), (int(bead_x), int(bead_y)), max(4, int(5.2 * scale)))
+        pygame.draw.circle(hi, (245, 252, 255, 255), (int(bead_x), int(bead_y)), max(2, int(2.6 * scale)))
+
+        smooth = pygame.transform.smoothscale(hi, (size, size)).convert_alpha()
+        self._surfaces[key] = smooth
+        return smooth
